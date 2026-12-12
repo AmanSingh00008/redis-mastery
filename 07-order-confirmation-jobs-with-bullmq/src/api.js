@@ -1,5 +1,6 @@
 import express from "express";
 import { createEmailQueue, jobName } from "./queue.js";
+import { handleShutdown } from "./shutdown.js";
 
 export function createApp(emailQueue) {
   const app = express();
@@ -43,7 +44,16 @@ if (import.meta.main) {
   const port = Number(process.env.PORT || 3000);
   const queue = createEmailQueue();
   queue.on("error", () => console.error("Email queue could not communicate with Redis"));
-  createApp(queue).listen(port, "127.0.0.1", () => {
+  const server = createApp(queue).listen(port, "127.0.0.1", () => {
     console.log(`API listening at http://127.0.0.1:${port}`);
   });
+  handleShutdown(async () => {
+    try {
+      await new Promise((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+      });
+    } finally {
+      await queue.close();
+    }
+  }, "API");
 }
