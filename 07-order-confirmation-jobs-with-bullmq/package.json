@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test test/api.test.js",
     "start": "node src/api.js",
-    "worker": "node src/worker.js"
+    "worker": "node src/worker.js",
+    "test:redis": "node --test test/redis.test.js"
   },
   "keywords": [],
   "author": "",
