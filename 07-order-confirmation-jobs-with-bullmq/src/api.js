@@ -1,43 +1,22 @@
 import express from 'express';
-import { emailQue } from './queue.js';
+import { createEmailQueue, jobName } from './queue.js';
 
 const app = express();
 
-// Configuration
-const config = {
-  port: process.env.PORT || 3000,
-  redis: {
-    port: process.env.REDIS_PORT || 6379,
-    host: process.env.REDIS_HOST || 'localhost',
-    password: process.env.REDIS_PASSWORD || undefined,
-  },
-  queue: {
-    defaultJobOptions: {
-      attempts: 3,
-      backoff: {
-        type: 'exponential',
-        delay: 2000,
-      },
-      removeOnComplete: 10,
-      removeOnFail: 5,
-    },
-    limiter: {
-      max: 100,
-      duration: 1000, // 100 jobs per second
-    },
-  },
-};
+const config = { port: Number(process.env.PORT || 3000) };
+const emailQue = createEmailQueue();
+emailQue.on("error", () => console.error("Email queue could not communicate with Redis"));
 
 app.use(express.json());
 
 app.post('/welcome-email', async (req, res) => {
   try {
     // Add job to the queue with configuration
-    const job = await emailQue.add('welcome-email', {
+    const job = await emailQue.add(jobName, {
       to: req.body.to,
       subject: req.body.subject,
       // You can add more properties if needed
-    }, config.queue.defaultJobOptions);
+    });
 
     // Send success response with job ID
     res.status(201).json({

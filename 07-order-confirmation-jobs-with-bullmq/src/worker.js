@@ -1,19 +1,26 @@
-import { Worker } from 'bullmq';
-import { queue, emailQue } from './queue.js';
+import { Worker } from "bullmq";
+import { jobName, prefix, queueName, redisOptions } from "./queue.js";
 
-const emailWorker = async (job) => {
-  console.log(`Sending email to ${job.data.email}, job id: ${job.id}, job name: ${job.name}`);
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-};
+export async function simulateEmail(job) {
+  if (job.name !== jobName || typeof job.data?.to !== "string" || !job.data.to ||
+      typeof job.data.subject !== "string" || !job.data.subject) {
+    throw new Error("Unsupported job or missing email fields");
+  }
+  // Intentionally no email provider: the exercise only demonstrates job delivery.
+  return { simulated: true };
+}
 
-{queue, emailQue}
+export function createEmailWorker(processor = simulateEmail) {
+  return new Worker(queueName, processor, {
+    prefix,
+    connection: redisOptions({ worker: true }),
+    limiter: { max: 100, duration: 1000 },
+  });
+}
 
-const worker = new Worker('emails', emailWorker);
-
-worker.on('completed', (job) => {
-  console.log(`Job ${job.id} has completed!`);
-});
-
-worker.on("failes", (job, err) => {
-    console.log(`Job ${job.id} has failed with ${err.message}`);
-})
+if (import.meta.main) {
+  const worker = createEmailWorker();
+  worker.on("completed", (job) => console.log(`Simulated email job ${job.id} completed`));
+  worker.on("failed", (job, error) => console.error(`Job ${job?.id ?? "unknown"} failed: ${error.message}`));
+  worker.on("error", () => console.error("Email worker could not communicate with Redis"));
+}
