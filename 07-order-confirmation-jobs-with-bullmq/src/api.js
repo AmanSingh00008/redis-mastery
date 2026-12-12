@@ -1,5 +1,4 @@
 import express from 'express';
-import Bull from 'bull';
 import { emailQue } from './queue.js';
 
 const app = express();
