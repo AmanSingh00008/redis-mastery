@@ -39,6 +39,12 @@ export function createApp(redis) {
     res.status(204).end();
   });
 
+  app.use((error, _req, res, _next) => {
+    if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
+    if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Profile body too large' });
+    return res.status(503).json({ error: 'Profile cache unavailable' });
+  });
+
   return app;
 }
 

@@ -50,3 +50,13 @@ test('invalidating a profile clears both formats for just that user', async t =>
   assert.equal(response.status, 204);
   assert.equal(await response.text(), '');
 });
+
+test('uses JSON errors for malformed requests and unavailable Redis', async t => {
+  const base = await listen(t, { get: async () => { throw Error('internal'); } });
+  const malformed = await fetch(base + '/user/a', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{' });
+  assert.equal(malformed.status, 400);
+  assert.deepEqual(await malformed.json(), { error: 'Invalid JSON body' });
+  const unavailable = await fetch(base + '/user/a');
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), { error: 'Profile cache unavailable' });
+});
