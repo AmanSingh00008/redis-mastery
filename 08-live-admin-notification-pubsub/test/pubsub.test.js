@@ -32,3 +32,24 @@ test('rejects invalid messages and signals Redis failure for valid messages', as
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: 'Notification publisher unavailable' });
 });
+
+import { EventEmitter } from 'node:events';
+import { startSubscriber } from '../src/subscriber.js';
+
+test('subscriber consumes valid messages only and detaches on shutdown', async () => {
+  const redis = new EventEmitter();
+  redis.subscribe = async name => assert.equal(name, 'notifications');
+  redis.unsubscribe = redis.subscribe;
+  const received = [];
+  const stop = await startSubscriber(redis, value => received.push(value));
+  const raw = JSON.stringify({ userId: 'demo', type: 'order', message: 'Ready', timestamp: '2026-01-01T00:00:00.000Z' });
+  redis.emit('message', 'other', raw);
+  redis.emit('message', 'notifications', 'not JSON');
+  redis.emit('message', 'notifications', '{"userId":"demo"}');
+  redis.emit('message', 'notifications', raw);
+  assert.equal(received.length, 1);
+  assert.equal(received[0].message, 'Ready');
+  await stop();
+  redis.emit('message', 'notifications', raw);
+  assert.equal(received.length, 1);
+});
