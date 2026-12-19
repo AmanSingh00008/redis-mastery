@@ -1,34 +1,30 @@
 import Redis from 'ioredis';
 import express from 'express';
+import { channel, notificationData } from './protocol.js';
 
-const app = express();
+export function createApp(redis) {
+  const app = express();
+  app.use(express.json({ limit: '8kb' }));
 
-app.use(express.json());
+  app.post('/publish/notification', async (req, res) => {
+    const data = notificationData(req.body);
+    if (!data) return res.status(400).json({ error: 'Expected userId, type, message, and an optional valid priority' });
 
-const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
+    try {
+      const subscribers = await redis.publish(channel, JSON.stringify({ ...data, timestamp: new Date().toISOString() }));
+      return res.json({ success: true, subscribers });
+    } catch {
+      return res.status(503).json({ error: 'Notification publisher unavailable' });
+    }
+  });
+  return app;
+}
 
-app.post('/publish/notification', async (req, res) => {
-  try {
-    const { userId, type, message, priority } = req.body;
-    
-    const job = await notificationPublisher.publish('push-notification', {
-      userId,
-      type,
-      message,
-      priority: priority || 'normal',
-      timestamp: new Date().toISOString(),
-    });
-
-    res.json({
-      success: true,
-      jobId: job.id,
-      message: 'Notification job published successfully',
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
-app.listen(3000, () => {    
-console.log('API server is running on port http://localhost:3000');
-});
+if (import.meta.main) {
+  const redis = new Redis(process.env.REDIS_URL || 'redis://127.0.0.1:6379', {
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+  });
+  redis.on('error', () => console.error('Redis connection unavailable'));
+  createApp(redis).listen(Number(process.env.PORT || 3000), '127.0.0.1');
+}
