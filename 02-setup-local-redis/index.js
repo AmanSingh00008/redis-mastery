@@ -1,31 +1,43 @@
-import express from "express";
-import redis from "ioredis";
-import { createClient } from "redis";
-import mongoose from "mongoose";
+import express from 'express';
+import Redis from 'ioredis';
+import mongoose from 'mongoose';
 
-const app = express();
-const redisClient = new redis(
-  process.env.REDIS_URL || "redis://localhost:6379",
-);
+export function createApp(redis, mongo) {
+  const app = express();
 
-app.get("/Redis", async (req, res) => {
-  const reply = await redis.ping();
-  res.json({ message: "Hello World!", redis: reply });
-});
+  const pingRedis = async (_req, res) => {
+    try {
+      const reply = await redis.ping();
+      return res.json({ message: 'Redis reachable', redis: reply });
+    } catch {
+      return res.status(503).json({ error: 'Redis unavailable' });
+    }
+  };
+  app.get('/redis', pingRedis);
 
-app.get("/mongo", async (req, res) => {
-  const URL = process.env.MONGO_URL || "mongodb://localhost:27017/root";
-  if (!mongoose.connection.readyState) {
-    await mongoose.connect(URL);
-  }
-  res.json({
-    message: "Connected",
-    mongo: URL,
-    DATABASE: mongoose.connection.db.databaseName,
+  app.get('/mongo', async (_req, res) => {
+    try {
+      if (!mongo.connection.readyState) await mongo.connect();
+      return res.json({ message: 'Connected', DATABASE: mongo.connection.db.databaseName });
+    } catch {
+      return res.status(503).json({ error: 'MongoDB unavailable' });
+    }
   });
-});
 
-app.listen(3000, () => {
-  console.log("Server is running on port 3000");
-});
+  return app;
+}
 
+if (import.meta.main) {
+  const redis = new Redis(process.env.REDIS_URL || 'redis://127.0.0.1:6379', {
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+  });
+  redis.on('error', () => console.error('Redis connection unavailable'));
+  const mongo = {
+    connection: mongoose.connection,
+    connect: () => mongoose.connect(process.env.MONGO_URL || 'mongodb://127.0.0.1:27017/root', {
+      serverSelectionTimeoutMS: 3000,
+    }),
+  };
+  createApp(redis, mongo).listen(Number(process.env.PORT || 3000), '127.0.0.1');
+}
