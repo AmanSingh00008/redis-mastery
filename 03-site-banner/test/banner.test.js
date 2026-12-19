@@ -24,3 +24,12 @@ test('validates, stores, checks and clears a banner', async t => {
   assert.equal((await api('/banner', 'DELETE')).status, 200);
   assert.deepEqual(await (await api('/banner/exists')).json(), { exists: false });
 });
+
+test('sets optional expiry in the same Redis operation and rejects ambiguous TTLs', async t => {
+  const calls = [];
+  const api = await run(t, { set: async (...args) => calls.push(args) });
+  assert.equal((await api('/banner', 'POST', { message: 'Demo', ttlSeconds: '60' })).status, 400);
+  assert.equal((await api('/banner', 'POST', { message: 'Demo', ttlSeconds: 0 })).status, 400);
+  assert.equal((await api('/banner', 'POST', { message: 'Demo', ttlSeconds: 60 })).status, 200);
+  assert.deepEqual(calls, [['app:banner', 'Demo', 'EX', 60]]);
+});
