@@ -29,3 +29,20 @@ test('an unavailable service gets its own JSON error', async t => {
     assert.deepEqual(await response.json(), { error: service + ' unavailable' });
   }
 });
+
+test('concurrent probes wait on the same connection attempt', async t => {
+  let calls = 0;
+  const connection = { readyState: 0 };
+  const get = await listen(t, {}, {
+    connection, connect: async () => {
+      calls++;
+      connection.readyState = 2;
+      await new Promise(resolve => setTimeout(resolve, 45));
+      connection.readyState = 1;
+      connection.db = { databaseName: 'test' };
+    },
+  });
+  const results = await Promise.all([get('/mongo'), get('/mongo')]);
+  assert.deepEqual(results.map(result => result.status), [200, 200]);
+  assert.equal(calls, 1);
+});

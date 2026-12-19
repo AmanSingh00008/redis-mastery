@@ -15,9 +15,14 @@ export function createApp(redis, mongo) {
   };
   app.get('/redis', pingRedis);
 
+  let pendingMongo;
   app.get('/mongo', async (_req, res) => {
     try {
-      if (!mongo.connection.readyState) await mongo.connect();
+      if (mongo.connection.readyState !== 1) {
+        pendingMongo ??= Promise.resolve().then(() => mongo.connect())
+          .finally(() => { pendingMongo = null; });
+        await pendingMongo;
+      }
       return res.json({ message: 'Connected', DATABASE: mongo.connection.db.databaseName });
     } catch {
       return res.status(503).json({ error: 'MongoDB unavailable' });
