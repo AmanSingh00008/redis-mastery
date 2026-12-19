@@ -41,3 +41,12 @@ test('hash profiles merge fields, remain separate from JSON, and reject nonstrin
   assert.deepEqual(await (await fetch(base + '/user/a/hash')).json(), { user: { name: 'Demo', team: 'Lab' } });
   assert.deepEqual(await (await fetch(base + '/user/a')).json(), { user: null });
 });
+
+test('invalidating a profile clears both formats for just that user', async t => {
+  const base = await listen(t, { del: async (...keys) => {
+    assert.deepEqual(keys, ['user:a:json', 'user:a:hash']);
+  } });
+  const response = await fetch(base + '/user/a', { method: 'DELETE' });
+  assert.equal(response.status, 204);
+  assert.equal(await response.text(), '');
+});

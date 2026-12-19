@@ -33,6 +33,12 @@ export function createApp(redis) {
     res.json({ user: Object.keys(profile).length ? profile : null });
   });
 
+  app.delete('/user/:userId', async (req, res) => {
+    const key = `user:${req.params.userId}`;
+    await redis.del(key + ':json', key + ':hash');
+    res.status(204).end();
+  });
+
   return app;
 }
 
