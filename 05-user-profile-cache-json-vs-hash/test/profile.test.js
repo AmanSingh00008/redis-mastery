@@ -23,3 +23,21 @@ test('JSON profiles round trip by user, preserve data types, and isolate missing
   assert.deepEqual(await (await fetch(base + '/user/b')).json(), { user: null });
   assert.equal((await post(base, '/user/a', [])).status, 400);
 });
+
+test('hash profiles merge fields, remain separate from JSON, and reject nonstring values', async t => {
+  const hashes = new Map();
+  const base = await listen(t, {
+    get: async () => null,
+    hset: async (key, ...args) => {
+      const row = hashes.get(key) ?? {};
+      for (let i = 0; i < args.length; i += 2) row[args[i]] = args[i + 1];
+      hashes.set(key, row);
+    },
+    hgetall: async key => hashes.get(key) ?? {},
+  });
+  assert.equal((await post(base, '/user/a/hash', { name: 'Demo' })).status, 200);
+  assert.equal((await post(base, '/user/a/hash', { team: 'Lab' })).status, 200);
+  assert.equal((await post(base, '/user/a/hash', { active: true })).status, 400);
+  assert.deepEqual(await (await fetch(base + '/user/a/hash')).json(), { user: { name: 'Demo', team: 'Lab' } });
+  assert.deepEqual(await (await fetch(base + '/user/a')).json(), { user: null });
+});

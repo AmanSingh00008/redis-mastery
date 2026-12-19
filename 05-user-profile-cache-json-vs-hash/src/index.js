@@ -18,6 +18,21 @@ export function createApp(redis) {
     res.json({ user: raw === null ? null : JSON.parse(raw) });
   });
 
+  app.post('/user/:userId/hash', async (req, res) => {
+    const fields = Object.entries(req.body ?? {});
+    if (!req.body || Array.isArray(req.body) || typeof req.body !== 'object' ||
+        !fields.length || fields.some(([key, value]) => !key || typeof value !== 'string')) {
+      return res.status(400).json({ error: 'Expected one or more string fields' });
+    }
+    await redis.hset(`user:${req.params.userId}:hash`, ...fields.flat());
+    res.json({ savedAs: 'hash' });
+  });
+
+  app.get('/user/:userId/hash', async (req, res) => {
+    const profile = await redis.hgetall(`user:${req.params.userId}:hash`);
+    res.json({ user: Object.keys(profile).length ? profile : null });
+  });
+
   return app;
 }
 
