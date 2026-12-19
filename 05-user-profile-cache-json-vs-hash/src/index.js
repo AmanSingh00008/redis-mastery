@@ -1,32 +1,28 @@
-import express from "express";
-import redis from "ioredis";
+import express from 'express';
+import Redis from 'ioredis';
 
-const app = express();
-app.use(express.json());
+export function createApp(redis) {
+  const app = express();
+  app.use(express.json({ limit: '16kb' }));
 
-const Redis = new redis(process.env.REDIS_URL || "redis://localhost:6379");
+  app.post('/user/:userId', async (req, res) => {
+    if (!req.body || Array.isArray(req.body) || typeof req.body !== 'object') {
+      return res.status(400).json({ error: 'Expected a profile object' });
+    }
+    await redis.set(`user:${req.params.userId}:json`, JSON.stringify(req.body));
+    res.json({ savedAs: 'json' });
+  });
 
-app.post("/user/:userId", async (req, res) => {
-  await redis.set(`user:${req.params.id}: json`, JSON.stringify(req.body));
-  res.json({ savedAs: "json" });
-});
+  app.get('/user/:userId', async (req, res) => {
+    const raw = await redis.get(`user:${req.params.userId}:json`);
+    res.json({ user: raw === null ? null : JSON.parse(raw) });
+  });
 
-app.get("/user/:userId", async (req, res) => {
-  const raw = await redis.get(`user:${req.params.id}: json`);
-  res.json({ user: raw ? JSON.parse(raw) : null });
-});
+  return app;
+}
 
-app.post("user/:id/hash", async(req, res) => {
-    await redis.hset(`user: ${req.params.id}: hash`, req.body)
-    res.json({ savedAs: "hash"})
-})
-
-app.get("user/:id/hash", async(req, res) => {
-  const user =  await redis.hgetall(`user: ${req.params.id}: hash`)
-    res.json({user});
-    
-})
-
-app.listen(3000, () => {
-    console.log(`server is listening on port http://localhost:3000`)
-});
+if (import.meta.main) {
+  const redis = new Redis(process.env.REDIS_URL || 'redis://127.0.0.1:6379');
+  redis.on('error', () => console.error('Redis connection unavailable'));
+  createApp(redis).listen(Number(process.env.PORT || 3000), '127.0.0.1');
+}
