@@ -30,6 +30,11 @@ export function createApp(redis) {
   // Processing removes an item; prevent browser prefetch from doing it.
   app.get('/emails/process-one', (_req, res) => res.set('Allow', 'POST').status(405).end());
 
+  app.get('/emails/status', async (_req, res) => {
+    const pending = await redis.llen(queueKey);
+    return res.json({ pending });
+  });
+
   return app;
 }
 

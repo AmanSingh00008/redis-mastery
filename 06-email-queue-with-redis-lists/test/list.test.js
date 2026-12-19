@@ -35,3 +35,13 @@ test('uses one Redis list in FIFO order without sending email', async t => {
   assert.equal((await api('/emails/process-one', 'POST')).status, 404);
   assert.equal((await api('/send-email', 'POST', { to: 'wrong' })).status, 400);
 });
+
+test('counts pending items without dequeuing anything', async t => {
+  const api = await listen(t, { llen: async key => {
+    assert.equal(key, 'queue:emails');
+    return 3;
+  } });
+  const response = await api('/emails/status', 'GET');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { pending: 3 });
+});
