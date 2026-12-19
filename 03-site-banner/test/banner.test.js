@@ -33,3 +33,10 @@ test('sets optional expiry in the same Redis operation and rejects ambiguous TTL
   assert.equal((await api('/banner', 'POST', { message: 'Demo', ttlSeconds: 60 })).status, 200);
   assert.deepEqual(calls, [['app:banner', 'Demo', 'EX', 60]]);
 });
+
+test('returns a predictable failure when Redis is unavailable', async t => {
+  const api = await run(t, { get: async () => { throw Error('internal'); } });
+  const response = await api('/banner');
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: 'Banner store unavailable' });
+});

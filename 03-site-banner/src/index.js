@@ -30,6 +30,11 @@ export function createApp(client) {
   app.get('/banner/exists', async (_req, res) => {
     res.json({ exists: Boolean(await client.exists(BANNER_KEY)) });
   });
+  app.use((error, _req, res, _next) => {
+    if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
+    if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Banner body too large' });
+    return res.status(503).json({ error: 'Banner store unavailable' });
+  });
   return app;
 }
 
