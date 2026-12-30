@@ -54,3 +54,34 @@ test('rejects reply rows that contradict requested server filters', async () => 
   await assert.rejects(pendingStreamPage({xpending:async()=>[['10-0','worker-b',70000,2]]},'events','workers',5,null,{consumer:'worker-a'}), /XPENDING/);
   await assert.rejects(pendingStreamPage({xpending:async()=>[['10-0','worker-a',20,2]]},'events','workers',5,null,{minIdleMs:1000}), /XPENDING/);
 });
+
+test('orders ID parts numerically beyond Number precision and continues from an exact ID', async () => {
+  const calls=[];
+  const redis={xpending:async (...args)=>{
+    calls.push(args);
+    return [['9007199254740993-9','worker',10,1],['9007199254740993-10','worker',11,1],
+      ['18446744073709551615-18446744073709551615','worker',12,1]];
+  }};
+  const page=await pendingStreamPage(redis,'events','workers',3,'9007199254740992-18446744073709551615');
+  assert.equal(page.nextCursor,'18446744073709551615-18446744073709551615');
+  assert.deepEqual(calls,[['events','workers','(9007199254740992-18446744073709551615','+',3]]);
+  // Redis range arguments stay strings: no rounding of 64-bit ID components.
+  assert.deepEqual(page.messages.map(x=>x.id),['9007199254740993-9','9007199254740993-10',
+    '18446744073709551615-18446744073709551615']);
+});
+test('rejects out-of-range cursor parts before querying',async()=>{
+  let called=false;
+  const redis={xpending:async()=>{called=true;return []}};
+  for(const cursor of ['18446744073709551616-0','1-18446744073709551616','123456789012345678901-1','1-2\n']){
+    await assert.rejects(pendingStreamPage(redis,'events','workers',2,cursor),TypeError);
+  }
+  assert.equal(called,false);
+});
+test('rejects malformed, repeated or reversed IDs to prevent non-advancing pages',async()=>{
+  const row=id=>[id,'worker',100,1];
+  for(const ids of [['2-0','2-0'],['2-1','2-0'],['1-9'],['1-10'],['18446744073709551616-0'],
+    ['2-0','2-00']]){
+    const redis={xpending:async()=>ids.map(row)};
+    await assert.rejects(pendingStreamPage(redis,'events','workers',2,'1-10'),/XPENDING/);
+  }
+});

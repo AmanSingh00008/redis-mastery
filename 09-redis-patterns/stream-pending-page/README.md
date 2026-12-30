@@ -16,3 +16,5 @@ if (page.nextCursor) {
 ```
 
 Both options are independent and optional. Keep the same filter values when paging. A small count bounds returned rows but does not bound Redis's scan of pending entries when using the IDLE filter; on a large pending list, avoid high-frequency polling. Idle messages are candidates for investigation, not proof the owning worker failed.
+
+IDs are compared as exact unsigned 64-bit component pairs, not JavaScript numbers or lexicographically ordered strings. A reply that is out of order or fails to advance beyond the exclusive cursor is rejected rather than returning a cursor that could stall pagination.
